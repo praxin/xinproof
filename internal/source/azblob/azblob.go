@@ -13,6 +13,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/blob"
@@ -27,8 +28,8 @@ type Options struct {
 	// sovereign clouds, private endpoints).
 	Endpoint string
 	// Credentials, in order of precedence; all optional. With none of them the
-	// default Azure credential chain is used (environment, workload identity,
-	// managed identity, Azure CLI, …).
+	// Azure credential chain is used (environment, workload identity, Azure CLI,
+	// Azure Developer CLI, then managed identity; see defaultCredential).
 	ConnectionString string // AZURE_STORAGE_CONNECTION_STRING
 	SASToken         string // AZURE_STORAGE_SAS_TOKEN (needs read + list)
 	AccountKey       string // AZURE_STORAGE_KEY
@@ -81,8 +82,8 @@ func New(ctx context.Context, account, containerName, prefix string, o Options) 
 			client, err = azblob.NewClientWithSharedKeyCredential(endpoint, cred, nil)
 		}
 	default:
-		var cred *azidentity.DefaultAzureCredential
-		if cred, err = azidentity.NewDefaultAzureCredential(nil); err == nil {
+		var cred azcore.TokenCredential
+		if cred, err = defaultCredential(); err == nil {
 			client, err = azblob.NewClient(endpoint, cred, nil)
 		}
 	}
@@ -192,4 +193,34 @@ func (s *Source) explain(err error, op string) error {
 		return fmt.Errorf("blob not found: %w", err)
 	}
 	return err
+}
+
+// defaultCredential is Azure's default chain with managed identity moved to
+// the end. On a machine that has an instance metadata endpoint but no managed
+// identity (GitHub-hosted runners, some dev VMs), the endpoint can answer 401;
+// azidentity treats that as a real failure and stops before trying `az login`.
+// Trying the CLI first fixes that, and costs nothing on a VM that really uses a
+// managed identity: without the az CLI that step is skipped. If the user picks
+// credentials explicitly with AZURE_TOKEN_CREDENTIALS, Azure's own chain is used.
+func defaultCredential() (azcore.TokenCredential, error) {
+	if os.Getenv("AZURE_TOKEN_CREDENTIALS") != "" {
+		return azidentity.NewDefaultAzureCredential(nil)
+	}
+	var chain []azcore.TokenCredential
+	if c, err := azidentity.NewEnvironmentCredential(nil); err == nil {
+		chain = append(chain, c)
+	}
+	if c, err := azidentity.NewWorkloadIdentityCredential(nil); err == nil {
+		chain = append(chain, c)
+	}
+	if c, err := azidentity.NewAzureCLICredential(nil); err == nil {
+		chain = append(chain, c)
+	}
+	if c, err := azidentity.NewAzureDeveloperCLICredential(nil); err == nil {
+		chain = append(chain, c)
+	}
+	if c, err := azidentity.NewManagedIdentityCredential(nil); err == nil {
+		chain = append(chain, c)
+	}
+	return azidentity.NewChainedTokenCredential(chain, nil)
 }
