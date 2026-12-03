@@ -90,7 +90,7 @@ xinproof version
 | AWS S3 | `s3://acme-backups/postgres/` | standard AWS chain: env vars, `--profile`, SSO, instance/task role, IRSA |
 | S3-compatible (MinIO, B2, Wasabi, Ceph, …) | `s3://bucket/prefix/ --endpoint https://minio:9000 --path-style` | `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` |
 | Cloudflare R2 | `r2://bucket/prefix/ --r2-account-id <id>` (or `R2_ACCOUNT_ID`) | R2 API token as `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` |
-| Azure Blob Storage / ADLS Gen2 | `azblob://account/container/prefix/` (`--endpoint` for Azurite, sovereign clouds, private endpoints) | `AZURE_STORAGE_CONNECTION_STRING`, `AZURE_STORAGE_SAS_TOKEN`, `AZURE_STORAGE_KEY`, else the default Azure chain (env, workload identity, managed identity, `az login`) |
+| Azure Blob Storage / ADLS Gen2 | `azblob://account/container/prefix/` (`--endpoint` for Azurite, sovereign clouds, private endpoints) | `AZURE_STORAGE_CONNECTION_STRING`, `AZURE_STORAGE_SAS_TOKEN`, `AZURE_STORAGE_KEY`, else the default Azure chain (env, workload identity, `az login`, managed identity) |
 | Google Cloud Storage | `gs://bucket/prefix/` (`--endpoint` or `STORAGE_EMULATOR_HOST` for emulators) | Application Default Credentials (`GOOGLE_APPLICATION_CREDENTIALS`, `gcloud auth application-default login`, workload identity) |
 
 Least privilege — nothing beyond list and read is ever called:
